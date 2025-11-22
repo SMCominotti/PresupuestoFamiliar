@@ -156,6 +156,9 @@ function App(){
         {nG.cat==='provision'&&nG.m&&<p className="text-sm text-cyan-400 bg-cyan-900/50 p-2 rounded">💡 Apartar ${fm(parseFloat(nG.m)/FREQ[nG.freq])}/mes</p>}
         <div className="flex gap-2"><button onClick={addGasto} className="flex-1 bg-green-500 text-black py-2 rounded-lg font-semibold">Agregar</button><button onClick={()=>setAddG(false)} className="px-4 bg-gray-800 rounded-lg">Cancelar</button></div>
       </div>:<button onClick={()=>setAddG(true)} className="w-full py-3 border-2 border-dashed border-gray-700 rounded-2xl text-gray-500 hover:border-green-500 hover:text-green-400">+ Agregar Gasto</button>}
+        <p className="text-center text-gray-600 text-xs pb-4">
+          Hecho con 💚 para manejar las finanzas en familia
+        </p>
     </div></div>
   );
 }
