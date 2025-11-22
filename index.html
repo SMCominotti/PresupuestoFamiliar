@@ -21,7 +21,7 @@ const {useState,useEffect}=React;
 const CATEGORIES={fijo:{label:'Fijo Mensual',icon:'🏠'},provision:{label:'Provisión',icon:'📅'},variable:{label:'Variable',icon:'🛒'}};
 const FRECUENCIAS={mensual:{label:'Mensual',divisor:1},bimestral:{label:'Bimestral',divisor:2},trimestral:{label:'Trimestral',divisor:3},cuatrimestral:{label:'Cuatrimestral',divisor:4},semestral:{label:'Semestral',divisor:6},anual:{label:'Anual',divisor:12},personalizado:{label:'Personalizado',divisor:1}};
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-const KEY='presupuesto-familiar-data';
+const KEY='presupuesto-familiar-data-v2';
 const defaultData={ingresos:[{id:1,descripcion:'Sueldo',monto:0}],gastos:[],metaAhorro:0,periodoActual:{nombre:'Noviembre 2025',inicio:Date.now()},historial:[],provisiones:{}};
 
 function App(){
@@ -33,6 +33,7 @@ function App(){
   const[showCerrar,setShowCerrar]=useState(false);
   const[nuevoMes,setNuevoMes]=useState('');
   const[alertas,setAlertas]=useState([]);
+  const[editando,setEditando]=useState(null);
 
   useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(data))},[data]);
   useEffect(()=>{
@@ -66,6 +67,8 @@ function App(){
   const delIng=id=>{if(ingresos.length>1)updIng(ingresos.filter(i=>i.id!==id))};
   const addGas=()=>{if(nuevo.descripcion&&nuevo.monto){updGas([...gastos,{...nuevo,id:Date.now(),monto:parseFloat(nuevo.monto)}]);setNuevo({descripcion:'',monto:'',categoria:'fijo',frecuencia:'mensual',etiqueta:'',mesPago:1,mesesPersonalizado:6});setShowAdd(false)}};
   const delGas=id=>updGas(gastos.filter(g=>g.id!==id));
+  const editGas=(id,campo,val)=>updGas(gastos.map(g=>g.id===id?{...g,[campo]:campo==='monto'||campo==='mesPago'||campo==='mesesPersonalizado'?parseFloat(val)||0:val}:g));
+  
   const cerrar=()=>{
     const r={nombre:periodoActual.nombre,fecha:Date.now(),ingresos:totalIng,gastos:totGas,ahorro:metaAhorro,disponibleFinal:disp,detalleGastos:{fijos:totFijo,provisiones:totProv,variables:totVar}};
     const np={...provisiones};
@@ -232,35 +235,63 @@ function App(){
           </div>
         </div>
 
-        {Object.entries(CATEGORIES).map(([k,cat])=>(
-          <div key={k} className="bg-gray-900/50 rounded-2xl border border-gray-800 overflow-hidden">
-            <button onClick={()=>setExpanded({...expanded,[k]:!expanded[k]})} className="w-full flex items-center justify-between p-5 hover:bg-gray-800/30">
+        {Object.entries(CATEGORIES).map(([key,cat])=>(
+          <div key={key} className="bg-gray-900/50 rounded-2xl border border-gray-800 overflow-hidden">
+            <button onClick={()=>setExpanded({...expanded,[key]:!expanded[key]})} className="w-full flex items-center justify-between p-5 hover:bg-gray-800/30">
               <div className="flex items-center gap-3">
                 <span className="text-2xl">{cat.icon}</span>
                 <div className="text-left">
                   <h3 className="font-semibold">{cat.label}</h3>
-                  <p className="text-xs text-gray-500">{porCat[k].length} items • ${fmt(k==='provision'?porCat[k].reduce((s,g)=>s+mesual(g),0):porCat[k].reduce((s,g)=>s+g.monto,0))}/mes</p>
+                  <p className="text-xs text-gray-500">{porCat[key].length} items • ${fmt(key==='provision'?porCat[key].reduce((s,g)=>s+mesual(g),0):porCat[key].reduce((s,g)=>s+g.monto,0))}/mes</p>
                 </div>
               </div>
-              <span className="text-gray-500">{expanded[k]?'▲':'▼'}</span>
+              <span className="text-gray-500">{expanded[key]?'▲':'▼'}</span>
             </button>
-            {expanded[k]&&(
+            {expanded[key]&&(
               <div className="px-5 pb-5 space-y-2">
-                {porCat[k].map(g=>(
-                  <div key={g.id} className="flex items-center gap-3 bg-gray-800/50 rounded-lg p-3">
-                    <div className="flex-1">
-                      <p className="text-gray-200">{g.descripcion}</p>
-                      <div className="flex gap-2 mt-1 flex-wrap">
-                        {g.etiqueta&&<span className="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-400">{g.etiqueta}</span>}
-                        {g.categoria==='provision'&&<span className="text-xs text-cyan-400">${fmt(g.monto)} {g.frecuencia==='personalizado'?`en ${g.mesesPersonalizado}m`:FRECUENCIAS[g.frecuencia].label} → ${fmt(mesual(g))}/mes</span>}
-                        {g.categoria==='provision'&&g.mesPago&&<span className="text-xs text-gray-500">Vence: {MESES[g.mesPago-1]}</span>}
+                {porCat[key].map(g=>(
+                  <div key={g.id} className="bg-gray-800/50 rounded-lg p-3">
+                    {editando===g.id?(
+                      <div className="space-y-3">
+                        <input type="text" value={g.descripcion} onChange={e=>editGas(g.id,'descripcion',e.target.value)} className="w-full bg-gray-700 rounded-lg px-3 py-2 outline-none"/>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div><label className="text-xs text-gray-500">Monto</label><input type="number" value={g.monto||''} onChange={e=>editGas(g.id,'monto',e.target.value)} className="w-full bg-gray-700 rounded-lg px-3 py-2 outline-none"/></div>
+                          <div><label className="text-xs text-gray-500">Etiqueta</label><input type="text" value={g.etiqueta||''} onChange={e=>editGas(g.id,'etiqueta',e.target.value)} className="w-full bg-gray-700 rounded-lg px-3 py-2 outline-none"/></div>
+                        </div>
+                        {g.categoria==='provision'&&(
+                          <div className="grid grid-cols-2 gap-2">
+                            <div><label className="text-xs text-gray-500">Frecuencia</label><select value={g.frecuencia} onChange={e=>editGas(g.id,'frecuencia',e.target.value)} className="w-full bg-gray-700 rounded-lg px-3 py-2 outline-none">{Object.entries(FRECUENCIAS).map(([fk,fv])=><option key={fk} value={fk}>{fv.label}</option>)}</select></div>
+                            <div><label className="text-xs text-gray-500">Vencimiento</label><select value={g.mesPago} onChange={e=>editGas(g.id,'mesPago',e.target.value)} className="w-full bg-gray-700 rounded-lg px-3 py-2 outline-none">{MESES.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select></div>
+                          </div>
+                        )}
+                        {g.categoria==='provision'&&g.frecuencia==='personalizado'&&(
+                          <div><label className="text-xs text-gray-500">Meses hasta pago</label><input type="number" value={g.mesesPersonalizado||''} onChange={e=>editGas(g.id,'mesesPersonalizado',e.target.value)} className="w-24 bg-gray-700 rounded-lg px-3 py-2 outline-none"/></div>
+                        )}
+                        {g.categoria==='provision'&&<p className="text-xs text-cyan-400">Acumulado: ${fmt(provisiones[g.id]||0)} de ${fmt(g.monto)} • Cuota: ${fmt(mesual(g))}/mes</p>}
+                        <div className="flex gap-2">
+                          <button onClick={()=>setEditando(null)} className="flex-1 bg-green-500 text-gray-900 font-semibold py-2 rounded-lg text-sm">✓ Listo</button>
+                          <button onClick={()=>{delGas(g.id);setEditando(null)}} className="px-4 bg-red-500/20 text-red-400 rounded-lg text-sm">Eliminar</button>
+                        </div>
                       </div>
-                    </div>
-                    <span className="text-red-400 font-semibold">-${fmt(g.categoria==='provision'?mesual(g):g.monto)}</span>
-                    <Btn onClick={()=>delGas(g.id)} className="text-gray-600 hover:text-red-400">🗑️</Btn>
+                    ):(
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1">
+                          <p className="text-gray-200">{g.descripcion}</p>
+                          <div className="flex gap-2 mt-1 flex-wrap">
+                            {g.etiqueta&&<span className="text-xs px-2 py-0.5 rounded-full bg-green-500/20 text-green-400">{g.etiqueta}</span>}
+                            {g.categoria==='provision'&&<span className="text-xs text-cyan-400">${fmt(g.monto)} {g.frecuencia==='personalizado'?`en ${g.mesesPersonalizado}m`:FRECUENCIAS[g.frecuencia].label} → ${fmt(mesual(g))}/mes</span>}
+                            {g.categoria==='provision'&&g.mesPago&&<span className="text-xs text-gray-500">Vence: {MESES[g.mesPago-1]}</span>}
+                            {g.categoria==='provision'&&<span className="text-xs text-yellow-400">Acum: ${fmt(provisiones[g.id]||0)}</span>}
+                          </div>
+                        </div>
+                        <span className="text-red-400 font-semibold">-${fmt(g.categoria==='provision'?mesual(g):g.monto)}</span>
+                        <Btn onClick={()=>setEditando(g.id)} className="text-gray-600 hover:text-blue-400">✏️</Btn>
+                        <Btn onClick={()=>delGas(g.id)} className="text-gray-600 hover:text-red-400">🗑️</Btn>
+                      </div>
+                    )}
                   </div>
                 ))}
-                {porCat[k].length===0&&<p className="text-gray-600 text-sm text-center py-4">No hay gastos</p>}
+                {porCat[key].length===0&&<p className="text-gray-600 text-sm text-center py-4">No hay gastos</p>}
               </div>
             )}
           </div>
