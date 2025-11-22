@@ -5,239 +5,162 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Presupuesto Familiar</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://unpkg.com/lucide-react@0.263.1/dist/umd/lucide-react.min.js"></script>
-  <style>body{background:#030712;margin:0}</style>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.23.5/babel.min.js"></script>
+  <style>body{background:#030712;margin:0;font-family:system-ui,sans-serif}</style>
 </head>
 <body>
-  <div id="root"></div>
-  <script type="text/babel">
-    const { useState, useEffect } = React;
-    const { Plus, Trash2, PiggyBank, Calendar, TrendingUp, TrendingDown, Wallet, Target, ChevronDown, ChevronUp, History, PieChart, AlertTriangle, Edit2, RefreshCw, X } = lucideReact;
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect}=React;
+const CAT={fijo:{l:'Fijo Mensual',i:'🏠'},provision:{l:'Provisión',i:'📅'},variable:{l:'Variable',i:'🛒'}};
+const FREQ={mensual:1,bimestral:2,trimestral:3,cuatrimestral:4,semestral:6,anual:12};
+const MESES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const KEY='presupuesto-familiar-v3';
 
-    const CAT = { fijo: { l: 'Fijo Mensual', i: '🏠' }, provision: { l: 'Provisión', i: '📅' }, variable: { l: 'Variable', i: '🛒' } };
-    const FREQ = { mensual: 1, bimestral: 2, trimestral: 3, cuatrimestral: 4, semestral: 6, anual: 12 };
-    const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-    const KEY = 'presupuesto-familiar-v3';
+function App(){
+  const[d,setD]=useState({ing:[{id:1,desc:'Sueldo',m:0}],gas:[],meta:0,periodo:'Noviembre 2025',hist:[],prov:{},cuotas:{}});
+  const[load,setLoad]=useState(true);
+  const[view,setView]=useState('main');
+  const[addG,setAddG]=useState(false);
+  const[nG,setNG]=useState({desc:'',m:'',cat:'fijo',freq:'anual',tag:'',mes:1,tipo:'continuo',tot:6});
+  const[exp,setExp]=useState({fijo:true,provision:true,variable:true});
+  const[cerrar,setCerrar]=useState(false);
+  const[nuevoMes,setNuevoMes]=useState('');
+  const[edit,setEdit]=useState(null);
 
-    function App() {
-      const [d, setD] = useState({ ing: [{ id: 1, desc: 'Sueldo', m: 0 }], gas: [], meta: 0, periodo: 'Noviembre 2025', hist: [], prov: {}, cuotas: {} });
-      const [load, setLoad] = useState(true);
-      const [view, setView] = useState('main');
-      const [addG, setAddG] = useState(false);
-      const [nG, setNG] = useState({ desc: '', m: '', cat: 'fijo', freq: 'anual', tag: '', mes: 1, tipo: 'continuo', tot: 6 });
-      const [exp, setExp] = useState({ fijo: true, provision: true, variable: true });
-      const [cerrar, setCerrar] = useState(false);
-      const [nuevoMes, setNuevoMes] = useState('');
-      const [edit, setEdit] = useState(null);
-      const [lastS, setLastS] = useState(null);
+  useEffect(()=>{try{const r=localStorage.getItem(KEY);if(r)setD(JSON.parse(r));}catch(e){}setLoad(false);},[]);
 
-      useEffect(() => { loadD(); }, []);
+  const saveD=n=>{setD(n);localStorage.setItem(KEY,JSON.stringify(n));};
+  const{ing,gas,meta,periodo,hist,prov,cuotas}=d;
+  const totIng=ing.reduce((s,i)=>s+(parseFloat(i.m)||0),0);
+  const activos=gas.filter(g=>!(g.tipo==='cuotas'&&(cuotas[g.id]||0)>=g.tot));
+  const completados=gas.filter(g=>g.tipo==='cuotas'&&(cuotas[g.id]||0)>=g.tot);
+  const porC={fijo:activos.filter(g=>g.cat==='fijo'),provision:activos.filter(g=>g.cat==='provision'),variable:activos.filter(g=>g.cat==='variable')};
+  const cM=g=>g.cat==='provision'?g.m/FREQ[g.freq]:g.m;
+  const tF=porC.fijo.reduce((s,g)=>s+(g.m||0),0);
+  const tP=porC.provision.reduce((s,g)=>s+cM(g),0);
+  const tV=porC.variable.reduce((s,g)=>s+(g.m||0),0);
+  const tG=tF+tP+tV;
+  const disp=totIng-tG-meta;
+  const pct=totIng>0?((tG+meta)/totIng)*100:0;
+  const fm=n=>n.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
-      const loadD = () => {
-        try { const r = localStorage.getItem(KEY); if (r) setD(JSON.parse(r)); setLastS(new Date().toLocaleTimeString()); } catch(e) {}
-        setLoad(false);
-      };
-      const saveD = (n) => { setD(n); try { localStorage.setItem(KEY, JSON.stringify(n)); setLastS(new Date().toLocaleTimeString()); } catch(e) {} };
+  const addIng=()=>saveD({...d,ing:[...ing,{id:Date.now(),desc:'',m:0}]});
+  const updIng=(id,f,v)=>saveD({...d,ing:ing.map(i=>i.id===id?{...i,[f]:f==='m'?parseFloat(v)||0:v}:i)});
+  const delIng=id=>{if(ing.length>1)saveD({...d,ing:ing.filter(i=>i.id!==id)});};
 
-      const { ing, gas, meta, periodo, hist, prov, cuotas } = d;
-      const totIng = ing.reduce((s, i) => s + (parseFloat(i.m) || 0), 0);
-      const activos = gas.filter(g => !(g.tipo === 'cuotas' && (cuotas[g.id] || 0) >= g.tot));
-      const completados = gas.filter(g => g.tipo === 'cuotas' && (cuotas[g.id] || 0) >= g.tot);
-      const porC = { fijo: activos.filter(g => g.cat === 'fijo'), provision: activos.filter(g => g.cat === 'provision'), variable: activos.filter(g => g.cat === 'variable') };
-      const cM = g => g.cat === 'provision' ? g.m / FREQ[g.freq] : g.m;
-      const tF = porC.fijo.reduce((s, g) => s + (g.m || 0), 0);
-      const tP = porC.provision.reduce((s, g) => s + cM(g), 0);
-      const tV = porC.variable.reduce((s, g) => s + (g.m || 0), 0);
-      const tG = tF + tP + tV;
-      const disp = totIng - tG - meta;
-      const pct = totIng > 0 ? ((tG + meta) / totIng) * 100 : 0;
-      const fm = n => n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const addGasto=()=>{if(!nG.desc||!nG.m)return;saveD({...d,gas:[...gas,{...nG,id:Date.now(),m:parseFloat(nG.m),tot:nG.tipo==='cuotas'?parseInt(nG.tot):null}]});setNG({desc:'',m:'',cat:'fijo',freq:'anual',tag:'',mes:1,tipo:'continuo',tot:6});setAddG(false);};
+  const updG=(id,f,v)=>saveD({...d,gas:gas.map(g=>g.id===id?{...g,[f]:['m','mes','tot'].includes(f)?parseFloat(v)||0:v}:g)});
+  const delG=id=>{const c={...cuotas};delete c[id];const p={...prov};delete p[id];saveD({...d,gas:gas.filter(g=>g.id!==id),cuotas:c,prov:p});};
 
-      const addIng = () => saveD({ ...d, ing: [...ing, { id: Date.now(), desc: '', m: 0 }] });
-      const updIng = (id, f, v) => saveD({ ...d, ing: ing.map(i => i.id === id ? { ...i, [f]: f === 'm' ? parseFloat(v) || 0 : v } : i) });
-      const delIng = id => { if (ing.length > 1) saveD({ ...d, ing: ing.filter(i => i.id !== id) }); };
+  const cerrarMes=()=>{
+    const np={...prov},nc={...cuotas};
+    gas.filter(g=>g.cat==='provision').forEach(g=>{if(g.tipo==='cuotas'&&(nc[g.id]||0)>=g.tot)return;np[g.id]=(np[g.id]||0)+cM(g);if(np[g.id]>=g.m){np[g.id]=0;if(g.tipo==='cuotas')nc[g.id]=(nc[g.id]||0)+1;}});
+    saveD({...d,hist:[{n:periodo,i:totIng,g:tG,a:meta,d:disp},...hist],periodo:nuevoMes,prov:np,cuotas:nc,gas:gas.filter(g=>g.cat!=='variable')});
+    setCerrar(false);setNuevoMes('');
+  };
 
-      const addGasto = () => {
-        if (!nG.desc || !nG.m) return;
-        saveD({ ...d, gas: [...gas, { ...nG, id: Date.now(), m: parseFloat(nG.m), tot: nG.tipo === 'cuotas' ? parseInt(nG.tot) : null }] });
-        setNG({ desc: '', m: '', cat: 'fijo', freq: 'anual', tag: '', mes: 1, tipo: 'continuo', tot: 6 }); setAddG(false);
-      };
-      const updG = (id, f, v) => saveD({ ...d, gas: gas.map(g => g.id === id ? { ...g, [f]: ['m', 'mes', 'tot'].includes(f) ? parseFloat(v) || 0 : v } : g) });
-      const delG = id => { const c = { ...cuotas }; delete c[id]; const p = { ...prov }; delete p[id]; saveD({ ...d, gas: gas.filter(g => g.id !== id), cuotas: c, prov: p }); };
+  const alertas=[];
+  const mesAct=new Date().getMonth()+1;
+  gas.filter(g=>g.cat==='provision').forEach(g=>{if(g.tipo==='cuotas'&&(cuotas[g.id]||0)>=g.tot)return;if(g.mes===mesAct||g.mes===(mesAct%12)+1){const ac=prov[g.id]||0;if(g.m-ac>0)alertas.push({id:g.id,u:g.mes===mesAct,msg:g.mes===mesAct?`¡${g.desc} vence este mes!`:`${g.desc} vence próximo mes`});}});
 
-      const cerrarMes = () => {
-        const res = { n: periodo, f: Date.now(), i: totIng, g: tG, a: meta, d: disp, det: { f: tF, p: tP, v: tV } };
-        const np = { ...prov }, nc = { ...cuotas };
-        gas.filter(g => g.cat === 'provision').forEach(g => {
-          if (g.tipo === 'cuotas' && (nc[g.id] || 0) >= g.tot) return;
-          np[g.id] = (np[g.id] || 0) + cM(g);
-          if (np[g.id] >= g.m) { np[g.id] = 0; if (g.tipo === 'cuotas') nc[g.id] = (nc[g.id] || 0) + 1; }
-        });
-        saveD({ ...d, hist: [res, ...hist], periodo: nuevoMes, prov: np, cuotas: nc, gas: gas.filter(g => g.cat !== 'variable') });
-        setCerrar(false); setNuevoMes('');
-      };
+  if(load)return<div className="min-h-screen bg-gray-950 flex items-center justify-center text-green-400">Cargando...</div>;
 
-      const alertas = [];
-      const mesAct = new Date().getMonth() + 1;
-      gas.filter(g => g.cat === 'provision').forEach(g => {
-        if (g.tipo === 'cuotas' && (cuotas[g.id] || 0) >= g.tot) return;
-        if (g.mes === mesAct || g.mes === (mesAct % 12) + 1) {
-          const ac = prov[g.id] || 0, falta = g.m - ac;
-          if (falta > 0) alertas.push({ id: g.id, u: g.mes === mesAct, msg: g.mes === mesAct ? `¡${g.desc} vence este mes! Faltan $${fm(falta)}` : `${g.desc} vence próximo mes. Acum: $${fm(ac)}/${fm(g.m)}` });
-        }
-      });
+  if(view==='hist')return(
+    <div className="min-h-screen bg-gray-950 text-gray-100 p-4"><div className="max-w-2xl mx-auto">
+      <div className="flex justify-between mb-6"><h1 className="text-2xl font-bold text-green-400">📜 Historial</h1><button onClick={()=>setView('main')} className="p-2 bg-gray-800 rounded-lg">✕</button></div>
+      {hist.length===0?<p className="text-gray-500 text-center py-12">Sin historial</p>:hist.map((h,i)=><div key={i} className="bg-gray-900 rounded-xl p-4 mb-3 border border-gray-800"><h3 className="font-semibold mb-2">{h.n}</h3><div className="grid grid-cols-2 gap-2 text-sm"><span>Ing: <span className="text-green-400">${fm(h.i)}</span></span><span>Gas: <span className="text-red-400">${fm(h.g)}</span></span><span>Ahorro: <span className="text-lime-400">${fm(h.a)}</span></span><span>Disp: <span className={h.d>=0?'text-green-400':'text-red-400'}>${fm(h.d)}</span></span></div></div>)}
+    </div></div>
+  );
 
-      if (load) return <div className="min-h-screen bg-gray-950 flex items-center justify-center"><div className="text-green-400 animate-pulse">Cargando...</div></div>;
+  if(view==='graf'){
+    const tot=tF+tP+tV+meta;const its=[{l:'Fijos',v:tF,c:'#10b981'},{l:'Prov',v:tP,c:'#06b6d4'},{l:'Var',v:tV,c:'#84cc16'},{l:'Ahorro',v:meta,c:'#fbbf24'}].filter(x=>x.v>0);let cum=0;
+    return(<div className="min-h-screen bg-gray-950 text-gray-100 p-4"><div className="max-w-2xl mx-auto">
+      <div className="flex justify-between mb-6"><h1 className="text-2xl font-bold text-green-400">📊 Gráficos</h1><button onClick={()=>setView('main')} className="p-2 bg-gray-800 rounded-lg">✕</button></div>
+      <div className="bg-gray-900 rounded-2xl p-6 border border-gray-800">
+        <svg viewBox="0 0 200 200" className="w-48 h-48 mx-auto">{its.map((it,i)=>{const s=cum;cum+=(it.v/tot)*360;const p=a=>({x:100+80*Math.cos((a-90)*Math.PI/180),y:100+80*Math.sin((a-90)*Math.PI/180)});const st=p(s),en=p(cum);return<path key={i} d={`M 100 100 L ${st.x} ${st.y} A 80 80 0 ${cum-s>180?1:0} 1 ${en.x} ${en.y} Z`} fill={it.c}/>;})}<circle cx="100" cy="100" r="40" fill="#030712"/></svg>
+        <div className="flex flex-wrap justify-center gap-4 mt-4">{its.map((it,i)=><div key={i} className="flex items-center gap-2 text-sm"><div className="w-3 h-3 rounded-full" style={{background:it.c}}/>{it.l}: {tot>0?((it.v/tot)*100).toFixed(0):0}%</div>)}</div>
+      </div>
+    </div></div>);
+  }
 
-      if (view === 'hist') return (
-        <div className="min-h-screen bg-gray-950 text-gray-100 p-4"><div className="max-w-2xl mx-auto">
-          <div className="flex justify-between mb-6"><h1 className="text-2xl font-bold text-green-400">📜 Historial</h1><button onClick={() => setView('main')} className="p-2 bg-gray-800 rounded-lg"><X size={18}/></button></div>
-          {hist.length === 0 ? <p className="text-gray-500 text-center py-12">Sin historial</p> : hist.map((h, i) => (
-            <div key={i} className="bg-gray-900 rounded-xl p-4 mb-3 border border-gray-800">
-              <h3 className="font-semibold mb-2">{h.n}</h3>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <span>Ingresos: <span className="text-green-400">${fm(h.i)}</span></span>
-                <span>Gastos: <span className="text-red-400">${fm(h.g)}</span></span>
-                <span>Ahorro: <span className="text-lime-400">${fm(h.a)}</span></span>
-                <span>Disp: <span className={h.d >= 0 ? 'text-green-400' : 'text-red-400'}>${fm(h.d)}</span></span>
-              </div>
-            </div>
-          ))}
-        </div></div>
-      );
+  return(
+    <div className="min-h-screen bg-gray-950 text-gray-100 p-4"><div className="max-w-2xl mx-auto space-y-4">
+      <div className="text-center"><h1 className="text-2xl font-bold text-green-400">💰 Presupuesto Familiar</h1><p className="text-gray-500 text-sm">{periodo}</p></div>
 
-      if (view === 'graf') {
-        const tot = tF + tP + tV + meta;
-        const its = [{ l: 'Fijos', v: tF, c: '#10b981' }, { l: 'Prov', v: tP, c: '#06b6d4' }, { l: 'Var', v: tV, c: '#84cc16' }, { l: 'Ahorro', v: meta, c: '#fbbf24' }].filter(x => x.v > 0);
-        let cum = 0;
-        return (
-          <div className="min-h-screen bg-gray-950 text-gray-100 p-4"><div className="max-w-2xl mx-auto">
-            <div className="flex justify-between mb-6"><h1 className="text-2xl font-bold text-green-400">📊 Gráficos</h1><button onClick={() => setView('main')} className="p-2 bg-gray-800 rounded-lg"><X size={18}/></button></div>
-            <div className="bg-gray-900 rounded-2xl p-6 border border-gray-800">
-              <svg viewBox="0 0 200 200" className="w-48 h-48 mx-auto">
-                {its.map((it, i) => { const s = cum; cum += (it.v / tot) * 360; const p = a => ({ x: 100 + 80 * Math.cos((a - 90) * Math.PI / 180), y: 100 + 80 * Math.sin((a - 90) * Math.PI / 180) }); const st = p(s), en = p(cum); return <path key={i} d={`M 100 100 L ${st.x} ${st.y} A 80 80 0 ${cum - s > 180 ? 1 : 0} 1 ${en.x} ${en.y} Z`} fill={it.c} />; })}
-                <circle cx="100" cy="100" r="40" fill="#030712"/>
-              </svg>
-              <div className="flex flex-wrap justify-center gap-4 mt-4">{its.map((it, i) => <div key={i} className="flex items-center gap-2 text-sm"><div className="w-3 h-3 rounded-full" style={{ background: it.c }}/>{it.l}: {((it.v/tot)*100).toFixed(0)}%</div>)}</div>
-            </div>
-          </div></div>
-        );
-      }
+      {alertas.map(a=><div key={a.id} className={`p-3 rounded-xl ${a.u?'bg-red-900/50 border border-red-700':'bg-yellow-900/50 border border-yellow-700'}`}>⚠️ {a.msg}</div>)}
 
-      return (
-        <div className="min-h-screen bg-gray-950 text-gray-100 p-4"><div className="max-w-2xl mx-auto space-y-4">
-          <div className="text-center"><h1 className="text-2xl font-bold bg-gradient-to-r from-green-400 to-cyan-400 bg-clip-text text-transparent">💰 Presupuesto Familiar</h1><p className="text-gray-500 text-sm">{periodo}</p></div>
+      <div className="flex gap-2">
+        <button onClick={()=>setView('hist')} className="flex-1 py-3 bg-gray-800 rounded-xl text-sm">📜 Historial</button>
+        <button onClick={()=>setView('graf')} className="flex-1 py-3 bg-gray-800 rounded-xl text-sm">📊 Gráficos</button>
+        <button onClick={()=>setCerrar(true)} className="flex-1 py-3 bg-green-900 border border-green-700 rounded-xl text-sm text-green-400">📅 Cerrar</button>
+      </div>
 
-          {alertas.map(a => <div key={a.id} className={`flex items-center gap-3 p-3 rounded-xl ${a.u ? 'bg-red-500/20 border border-red-500/30' : 'bg-yellow-500/20 border border-yellow-500/30'}`}><AlertTriangle size={18} className={a.u ? 'text-red-400' : 'text-yellow-400'}/><span className="text-sm">{a.msg}</span></div>)}
+      {cerrar&&<div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"><div className="bg-gray-900 rounded-2xl p-6 max-w-sm w-full border border-gray-700">
+        <h3 className="text-xl font-semibold mb-4">Cerrar "{periodo}"</h3>
+        <input value={nuevoMes} onChange={e=>setNuevoMes(e.target.value)} placeholder="Nuevo mes" className="w-full bg-gray-800 rounded-lg px-4 py-3 border border-gray-700 mb-4 text-white"/>
+        <div className="flex gap-3"><button onClick={cerrarMes} disabled={!nuevoMes} className="flex-1 bg-green-500 text-black py-3 rounded-lg font-semibold disabled:opacity-50">Cerrar</button><button onClick={()=>setCerrar(false)} className="px-6 bg-gray-800 rounded-lg">Cancelar</button></div>
+      </div></div>}
 
-          <div className="flex gap-2">
-            <button onClick={() => setView('hist')} className="flex-1 py-3 bg-gray-800 rounded-xl text-sm"><History size={16} className="inline mr-1"/> Historial</button>
-            <button onClick={() => setView('graf')} className="flex-1 py-3 bg-gray-800 rounded-xl text-sm"><PieChart size={16} className="inline mr-1"/> Gráficos</button>
-            <button onClick={() => setCerrar(true)} className="flex-1 py-3 bg-green-500/20 border border-green-500/30 rounded-xl text-sm text-green-400"><Calendar size={16} className="inline mr-1"/> Cerrar Mes</button>
-          </div>
+      <div className="rounded-2xl bg-gray-900 border border-green-800 p-5">
+        <p className="text-gray-400 text-sm">Disponible</p>
+        <p className={`text-4xl font-bold ${disp>=0?'text-green-400':'text-red-400'}`}>$ {fm(disp)}</p>
+        <div className="mt-3 h-3 bg-gray-800 rounded-full overflow-hidden"><div className="h-full bg-green-500 rounded-full" style={{width:`${Math.min(pct,100)}%`}}/></div>
+        <div className="flex justify-between text-xs text-gray-500 mt-1"><span>Usado: {pct.toFixed(0)}%</span><span>Ing: ${fm(totIng)}</span></div>
+      </div>
 
-          {cerrar && <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"><div className="bg-gray-900 rounded-2xl p-6 max-w-sm w-full border border-gray-700">
-            <h3 className="text-xl font-semibold mb-4">Cerrar "{periodo}"</h3>
-            <input value={nuevoMes} onChange={e => setNuevoMes(e.target.value)} placeholder="Nuevo mes (ej: Diciembre 2025)" className="w-full bg-gray-800 rounded-lg px-4 py-3 border border-gray-700 mb-4"/>
-            <div className="flex gap-3"><button onClick={cerrarMes} disabled={!nuevoMes} className="flex-1 bg-green-500 text-gray-900 py-3 rounded-lg font-semibold disabled:opacity-50">Cerrar</button><button onClick={() => setCerrar(false)} className="px-6 bg-gray-800 rounded-lg">Cancelar</button></div>
-          </div></div>}
+      <div className="grid grid-cols-4 gap-2 text-center">
+        <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Ingresos</p><p className="text-green-400 font-semibold text-sm">${fm(totIng)}</p></div>
+        <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Gastos</p><p className="text-red-400 font-semibold text-sm">${fm(tG)}</p></div>
+        <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Prov</p><p className="text-cyan-400 font-semibold text-sm">${fm(tP)}</p></div>
+        <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Ahorro</p><p className="text-lime-400 font-semibold text-sm">${fm(meta)}</p></div>
+      </div>
 
-          <div className="rounded-2xl bg-gradient-to-br from-green-500/20 to-cyan-500/20 border border-green-500/30 p-5">
-            <p className="text-gray-400 text-sm">Disponible</p><p className={`text-4xl font-bold ${disp >= 0 ? 'text-green-400' : 'text-red-400'}`}>$ {fm(disp)}</p>
-            <div className="mt-3 h-3 bg-gray-800 rounded-full"><div className="h-full rounded-full bg-gradient-to-r from-green-500 to-cyan-500" style={{ width: `${Math.min(pct, 100)}%` }}/></div>
-            <div className="flex justify-between text-xs text-gray-500 mt-1"><span>Usado: {pct.toFixed(0)}%</span><span>Ing: ${fm(totIng)}</span></div>
-          </div>
+      <div className="bg-gray-900 rounded-2xl border border-gray-800 p-4">
+        <div className="flex justify-between mb-3"><span className="font-semibold">💵 Ingresos</span><button onClick={addIng} className="text-green-400 text-xl">+</button></div>
+        {ing.map(i=><div key={i.id} className="flex items-center gap-2 bg-gray-800 rounded-lg p-2 mb-2"><input value={i.desc} onChange={e=>updIng(i.id,'desc',e.target.value)} placeholder="Desc" className="flex-1 bg-transparent outline-none text-sm text-white"/><span className="text-green-400">$</span><input type="number" value={i.m||''} onChange={e=>updIng(i.id,'m',e.target.value)} className="w-20 bg-transparent outline-none text-right text-green-400"/>{ing.length>1&&<button onClick={()=>delIng(i.id)} className="text-red-400">🗑</button>}</div>)}
+      </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Ingresos</p><p className="text-green-400 font-semibold">${fm(totIng)}</p></div>
-            <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Gastos</p><p className="text-red-400 font-semibold">${fm(tG)}</p></div>
-            <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Prov</p><p className="text-cyan-400 font-semibold">${fm(tP)}</p></div>
-            <div className="bg-gray-900 rounded-xl p-3 border border-gray-800"><p className="text-xs text-gray-500">Ahorro</p><p className="text-lime-400 font-semibold">${fm(meta)}</p></div>
-          </div>
+      <div className="bg-gray-900 rounded-2xl border border-lime-800 p-4 flex justify-between items-center">
+        <span>🎯 Meta Ahorro</span>
+        <div className="flex items-center gap-1"><span className="text-lime-400">$</span><input type="number" value={meta||''} onChange={e=>saveD({...d,meta:parseFloat(e.target.value)||0})} className="w-20 bg-gray-800 rounded-lg px-2 py-1 border border-gray-700 text-right text-lime-400"/></div>
+      </div>
 
-          <div className="bg-gray-900/50 rounded-2xl border border-gray-800 p-4">
-            <div className="flex justify-between mb-3"><span className="font-semibold"><Wallet size={18} className="inline text-green-400 mr-1"/>Ingresos</span><button onClick={addIng} className="text-green-400"><Plus size={18}/></button></div>
-            {ing.map(i => <div key={i.id} className="flex items-center gap-2 bg-gray-800/50 rounded-lg p-2 mb-2">
-              <input value={i.desc} onChange={e => updIng(i.id, 'desc', e.target.value)} placeholder="Desc" className="flex-1 bg-transparent outline-none text-sm"/>
-              <span className="text-green-400">$</span><input type="number" value={i.m || ''} onChange={e => updIng(i.id, 'm', e.target.value)} className="w-20 bg-transparent outline-none text-right text-green-400"/>
-              {ing.length > 1 && <button onClick={() => delIng(i.id)} className="text-gray-600 hover:text-red-400"><Trash2 size={14}/></button>}
-            </div>)}
-          </div>
-
-          <div className="bg-lime-500/10 rounded-2xl border border-lime-500/30 p-4 flex justify-between items-center">
-            <span><Target size={18} className="inline text-lime-400 mr-2"/>Meta Ahorro</span>
-            <div className="flex items-center gap-1"><span className="text-lime-400">$</span><input type="number" value={meta || ''} onChange={e => saveD({ ...d, meta: parseFloat(e.target.value) || 0 })} className="w-20 bg-gray-800/50 rounded-lg px-2 py-1 border border-gray-700 text-right text-lime-400"/></div>
-          </div>
-
-          {Object.entries(CAT).map(([k, c]) => <div key={k} className="bg-gray-900/50 rounded-2xl border border-gray-800">
-            <button onClick={() => setExp({ ...exp, [k]: !exp[k] })} className="w-full flex justify-between p-4">
-              <span><span className="text-xl mr-2">{c.i}</span>{c.l} <span className="text-xs text-gray-500">({porC[k].length}) ${fm(porC[k].reduce((s, g) => s + cM(g), 0))}/mes</span></span>
-              {exp[k] ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}
-            </button>
-            {exp[k] && <div className="px-4 pb-4 space-y-2">
-              {porC[k].map(g => <div key={g.id} className="bg-gray-800/50 rounded-lg p-3">
-                {edit === g.id ? <div className="space-y-2">
-                  <input value={g.desc} onChange={e => updG(g.id, 'desc', e.target.value)} className="w-full bg-gray-700 rounded px-2 py-1 text-sm"/>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="number" value={g.m || ''} onChange={e => updG(g.id, 'm', e.target.value)} placeholder="Monto" className="bg-gray-700 rounded px-2 py-1 text-sm"/>
-                    <input value={g.tag || ''} onChange={e => updG(g.id, 'tag', e.target.value)} placeholder="Etiqueta" className="bg-gray-700 rounded px-2 py-1 text-sm"/>
-                  </div>
-                  {g.cat === 'provision' && <div className="grid grid-cols-2 gap-2">
-                    <select value={g.freq} onChange={e => updG(g.id, 'freq', e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm">{Object.keys(FREQ).map(f => <option key={f} value={f}>{f}</option>)}</select>
-                    <select value={g.mes} onChange={e => updG(g.id, 'mes', e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm">{MESES.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}</select>
-                    <select value={g.tipo || 'continuo'} onChange={e => updG(g.id, 'tipo', e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm"><option value="continuo">🔄 Continuo</option><option value="cuotas">📊 Cuotas</option></select>
-                    {g.tipo === 'cuotas' && <input type="number" value={g.tot || 6} onChange={e => updG(g.id, 'tot', e.target.value)} placeholder="Total cuotas" className="bg-gray-700 rounded px-2 py-1 text-sm"/>}
-                  </div>}
-                  <div className="flex gap-2"><button onClick={() => setEdit(null)} className="flex-1 bg-green-500 text-gray-900 py-1 rounded text-sm">✓</button><button onClick={() => { delG(g.id); setEdit(null); }} className="px-3 bg-red-500/20 text-red-400 rounded text-sm">🗑</button></div>
-                </div> : <div className="flex justify-between items-center">
-                  <div>
-                    <p>{g.desc}</p>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {g.tag && <span className="text-xs px-2 py-0.5 bg-green-500/20 text-green-400 rounded-full">{g.tag}</span>}
-                      {g.cat === 'provision' && <span className="text-xs text-cyan-400">${fm(g.m)} {g.freq} → ${fm(cM(g))}/m | Vence: {MESES[g.mes - 1]} | Acum: ${fm(prov[g.id] || 0)}</span>}
-                      {g.tipo === 'cuotas' && <span className="text-xs px-2 py-0.5 bg-purple-500/20 text-purple-400 rounded-full">{(cuotas[g.id] || 0) + 1}/{g.tot}</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2"><span className="text-red-400">-${fm(cM(g))}</span><button onClick={() => setEdit(g.id)} className="text-gray-500"><Edit2 size={14}/></button></div>
-                </div>}
-              </div>)}
-              {porC[k].length === 0 && <p className="text-gray-600 text-sm text-center py-2">Sin gastos</p>}
+      {Object.entries(CAT).map(([k,c])=><div key={k} className="bg-gray-900 rounded-2xl border border-gray-800">
+        <button onClick={()=>setExp({...exp,[k]:!exp[k]})} className="w-full flex justify-between p-4"><span>{c.i} {c.l} <span className="text-xs text-gray-500">({porC[k].length}) ${fm(porC[k].reduce((s,g)=>s+cM(g),0))}/mes</span></span><span>{exp[k]?'▲':'▼'}</span></button>
+        {exp[k]&&<div className="px-4 pb-4 space-y-2">
+          {porC[k].map(g=><div key={g.id} className="bg-gray-800 rounded-lg p-3">
+            {edit===g.id?<div className="space-y-2">
+              <input value={g.desc} onChange={e=>updG(g.id,'desc',e.target.value)} className="w-full bg-gray-700 rounded px-2 py-1 text-sm text-white"/>
+              <div className="grid grid-cols-2 gap-2"><input type="number" value={g.m||''} onChange={e=>updG(g.id,'m',e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm text-white"/><input value={g.tag||''} onChange={e=>updG(g.id,'tag',e.target.value)} placeholder="Etiqueta" className="bg-gray-700 rounded px-2 py-1 text-sm text-white"/></div>
+              {g.cat==='provision'&&<div className="grid grid-cols-2 gap-2"><select value={g.freq} onChange={e=>updG(g.id,'freq',e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm text-white">{Object.keys(FREQ).map(f=><option key={f} value={f}>{f}</option>)}</select><select value={g.mes} onChange={e=>updG(g.id,'mes',e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm text-white">{MESES.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select><select value={g.tipo||'continuo'} onChange={e=>updG(g.id,'tipo',e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm text-white"><option value="continuo">🔄 Continuo</option><option value="cuotas">📊 Cuotas</option></select>{g.tipo==='cuotas'&&<input type="number" value={g.tot||6} onChange={e=>updG(g.id,'tot',e.target.value)} className="bg-gray-700 rounded px-2 py-1 text-sm text-white"/>}</div>}
+              <div className="flex gap-2"><button onClick={()=>setEdit(null)} className="flex-1 bg-green-500 text-black py-1 rounded">✓</button><button onClick={()=>{delG(g.id);setEdit(null);}} className="px-3 bg-red-900 text-red-400 rounded">🗑</button></div>
+            </div>:<div className="flex justify-between items-center">
+              <div><p>{g.desc}</p><div className="flex flex-wrap gap-1 mt-1">{g.tag&&<span className="text-xs px-2 py-0.5 bg-green-900 text-green-400 rounded-full">{g.tag}</span>}{g.cat==='provision'&&<span className="text-xs text-cyan-400">${fm(g.m)} {g.freq}→${fm(cM(g))}/m|{MESES[g.mes-1]}|Ac:${fm(prov[g.id]||0)}</span>}{g.tipo==='cuotas'&&<span className="text-xs px-2 py-0.5 bg-purple-900 text-purple-400 rounded-full">{(cuotas[g.id]||0)+1}/{g.tot}</span>}</div></div>
+              <div className="flex items-center gap-2"><span className="text-red-400">-${fm(cM(g))}</span><button onClick={()=>setEdit(g.id)} className="text-gray-400">✏️</button></div>
             </div>}
           </div>)}
+          {porC[k].length===0&&<p className="text-gray-600 text-sm text-center py-2">Sin gastos</p>}
+        </div>}
+      </div>)}
 
-          {completados.length > 0 && <div className="bg-gray-900/30 rounded-2xl border border-gray-700 p-4">
-            <p className="text-gray-500 text-sm mb-2">✅ Cuotas completadas</p>
-            {completados.map(g => <div key={g.id} className="flex justify-between items-center bg-gray-800/30 rounded-lg p-2 mb-1 opacity-60">
-              <span className="line-through">{g.desc}</span>
-              <button onClick={() => delG(g.id)} className="text-gray-600 hover:text-red-400 text-xs">Eliminar</button>
-            </div>)}
-          </div>}
+      {completados.length>0&&<div className="bg-gray-800 rounded-2xl p-4"><p className="text-gray-500 text-sm mb-2">✅ Completadas</p>{completados.map(g=><div key={g.id} className="flex justify-between bg-gray-700 rounded p-2 mb-1 opacity-60"><span className="line-through">{g.desc}</span><button onClick={()=>delG(g.id)} className="text-red-400 text-xs">Eliminar</button></div>)}</div>}
 
-          {addG ? <div className="bg-gray-900 rounded-2xl border border-green-500/30 p-4 space-y-3">
-            <input value={nG.desc} onChange={e => setNG({ ...nG, desc: e.target.value })} placeholder="Descripción" className="w-full bg-gray-800 rounded-lg px-3 py-2 border border-gray-700"/>
-            <div className="grid grid-cols-2 gap-2">
-              <input type="number" value={nG.m} onChange={e => setNG({ ...nG, m: e.target.value })} placeholder="Monto" className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700"/>
-              <input value={nG.tag} onChange={e => setNG({ ...nG, tag: e.target.value })} placeholder="Etiqueta" className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700"/>
-            </div>
-            <select value={nG.cat} onChange={e => setNG({ ...nG, cat: e.target.value })} className="w-full bg-gray-800 rounded-lg px-3 py-2 border border-gray-700">{Object.entries(CAT).map(([k, v]) => <option key={k} value={k}>{v.i} {v.l}</option>)}</select>
-            {nG.cat === 'provision' && <div className="grid grid-cols-2 gap-2">
-              <select value={nG.freq} onChange={e => setNG({ ...nG, freq: e.target.value })} className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700">{Object.keys(FREQ).map(f => <option key={f} value={f}>{f}</option>)}</select>
-              <select value={nG.mes} onChange={e => setNG({ ...nG, mes: parseInt(e.target.value) })} className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700">{MESES.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}</select>
-              <select value={nG.tipo} onChange={e => setNG({ ...nG, tipo: e.target.value })} className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700"><option value="continuo">🔄 Continuo</option><option value="cuotas">📊 Cuotas</option></select>
-              {nG.tipo === 'cuotas' && <input type="number" value={nG.tot} onChange={e => setNG({ ...nG, tot: e.target.value })} placeholder="Nº cuotas" className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700"/>}
-            </div>}
-            {nG.cat === 'provision' && nG.m && <p className="text-sm text-cyan-400 bg-cyan-500/10 p-2 rounded">💡 Apartar ${fm(parseFloat(nG.m) / FREQ[nG.freq])}/mes</p>}
-            <div className="flex gap-2"><button onClick={addGasto} className="flex-1 bg-green-500 text-gray-900 py-2 rounded-lg font-semibold">Agregar</button><button onClick={() => setAddG(false)} className="px-4 bg-gray-800 rounded-lg">Cancelar</button></div>
-          </div> : <button onClick={() => setAddG(true)} className="w-full py-3 border-2 border-dashed border-gray-700 rounded-2xl text-gray-500 hover:border-green-500/50 hover:text-green-400"><Plus size={18} className="inline mr-1"/>Agregar Gasto</button>}
+      {addG?<div className="bg-gray-900 rounded-2xl border border-green-800 p-4 space-y-3">
+        <input value={nG.desc} onChange={e=>setNG({...nG,desc:e.target.value})} placeholder="Descripción" className="w-full bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white"/>
+        <div className="grid grid-cols-2 gap-2"><input type="number" value={nG.m} onChange={e=>setNG({...nG,m:e.target.value})} placeholder="Monto" className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white"/><input value={nG.tag} onChange={e=>setNG({...nG,tag:e.target.value})} placeholder="Etiqueta" className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white"/></div>
+        <select value={nG.cat} onChange={e=>setNG({...nG,cat:e.target.value})} className="w-full bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white">{Object.entries(CAT).map(([k,v])=><option key={k} value={k}>{v.i} {v.l}</option>)}</select>
+        {nG.cat==='provision'&&<div className="grid grid-cols-2 gap-2"><select value={nG.freq} onChange={e=>setNG({...nG,freq:e.target.value})} className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white">{Object.keys(FREQ).map(f=><option key={f} value={f}>{f}</option>)}</select><select value={nG.mes} onChange={e=>setNG({...nG,mes:parseInt(e.target.value)})} className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white">{MESES.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select><select value={nG.tipo} onChange={e=>setNG({...nG,tipo:e.target.value})} className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white"><option value="continuo">🔄 Continuo</option><option value="cuotas">📊 Cuotas</option></select>{nG.tipo==='cuotas'&&<input type="number" value={nG.tot} onChange={e=>setNG({...nG,tot:e.target.value})} placeholder="Cuotas" className="bg-gray-800 rounded-lg px-3 py-2 border border-gray-700 text-white"/>}</div>}
+        {nG.cat==='provision'&&nG.m&&<p className="text-sm text-cyan-400 bg-cyan-900/50 p-2 rounded">💡 Apartar ${fm(parseFloat(nG.m)/FREQ[nG.freq])}/mes</p>}
+        <div className="flex gap-2"><button onClick={addGasto} className="flex-1 bg-green-500 text-black py-2 rounded-lg font-semibold">Agregar</button><button onClick={()=>setAddG(false)} className="px-4 bg-gray-800 rounded-lg">Cancelar</button></div>
+      </div>:<button onClick={()=>setAddG(true)} className="w-full py-3 border-2 border-dashed border-gray-700 rounded-2xl text-gray-500 hover:border-green-500 hover:text-green-400">+ Agregar Gasto</button>}
+    </div></div>
+  );
+}
 
-          <p className="text-center text-gray-600 text-xs">Sync: {lastS || '-'}</p>
-        </div></div>
-      );
-    }
-    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
-  </script>
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
 </body>
 </html>
